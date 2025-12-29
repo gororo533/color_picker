@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>色彩挑選小遊戲</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/themes/nano.min.css"/>
+
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            --glass-bg: rgba(255, 255, 255, 0.85);
+            --glass-border: 1px solid rgba(255, 255, 255, 0.6);
+            --shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Noto Sans TC', sans-serif;
+            background: var(--bg-gradient);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden; /* 防止背景捲動 */
+        }
+
+        /* 手機模擬容器 */
+        #app-container {
+            width: 100%;
+            max-width: 420px; /* 限制最大寬度像手機 */
+            height: 100%;
+            max-height: 900px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            position: relative;
+            overflow-y: auto;
+            overflow-x: hidden;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 通用樣式 */
+        .screen {
+            flex: 1;
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateX(20px);
+            z-index: -1;
+        }
+
+        .active {
+            opacity: 1;
+            pointer-events: all;
+            transform: translateX(0);
+            z-index: 10;
+        }
+
+        h1, h2 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        p {
+            color: #666;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        /* 輸入框與按鈕 */
+        input[type="text"] {
+            width: 80%;
+            padding: 15px;
+            border-radius: 12px;
+            border: 2px solid #ddd;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        input[type="text"]:focus {
+            border-color: var(--primary);
+        }
+
+        .btn {
+            padding: 12px 30px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(74, 144, 226, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        /* 3x3 格子佈局 */
+        #capture-area {
+            background: #fff; /* 截圖時需要純白背景才好看 */
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.02);
+            width: 100%;
+            margin-bottom: 20px;
+            border: 1px solid #eee;
+        }
+
+        .grid-header {
+            text-align: center;
+            margin-bottom: 15px;
+            display: none; /* 平常隱藏，截圖時顯示名字 */
+        }
+
+        .color-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            width: 100%;
+        }
+
+        .color-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .color-label {
+            font-size: 13px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        .color-box {
+            width: 100%;
+            aspect-ratio: 1/1; /* 保持正方形 */
+            border-radius: 12px;
+            border: 2px dashed #ccc;
+            background-color: transparent;
+            cursor: pointer;
+            position: relative;
+            transition: transform 0.2s, border-color 0.2s;
+            overflow: hidden;
+            /* 為了 Pickr */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .color-box.filled {
+            border: 2px solid rgba(0,0,0,0.1);
+        }
+
+        .color-box:hover {
+            transform: translateY(-2px);
+            border-color: var(--primary);
+        }
+
+        /* Pickr 客製化：讓按鈕覆蓋整個格子 */
+        .pickr {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            opacity: 0; /* 隱藏原本的按鈕，但保留點擊功能 */
+        }
+        
+        .pcr-button {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        /* 載入畫面 */
+        #loading {
+            position: fixed;
+            top:0; left:0; width:100%; height:100%;
+            background: rgba(255,255,255,0.9);
+            z-index: 999;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <div id="page-1" class="screen active">
+        <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100%;">
+            <h1>🎨 色彩大師</h1>
+            <p>歡迎來到色彩挑選挑戰</p>
+            <input type="text" id="username" placeholder="請輸入你的名字" maxlength="10">
+            <button class="btn" onclick="goToPage2()">開始挑選</button>
+        </div>
+    </div>
+
+    <div id="page-2" class="screen hidden">
+        <h2>填滿你的調色盤</h2>
+        <p>點擊格子選擇最適合的顏色</p>
+        
+        <div id="capture-area">
+            <div class="grid-header">
+                <h3 id="display-name">使用者 的調色盤</h3>
+            </div>
+            <div class="color-grid" id="grid-container">
+                </div>
+        </div>
+
+        <div style="margin-top: auto; padding-bottom: 20px;">
+            <button class="btn" onclick="saveImage()">📸 儲存圖片</button>
+        </div>
+    </div>
+</div>
+
+<div id="loading">
+    <div class="spinner"></div>
+    <p style="margin-top:10px;">圖片生成中...</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/pickr.min.js"></script>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+<script>
+    // 色彩資料設定
+    const colorItems = [
+        { name: '紅色', id: 'red' },
+        { name: '黃色', id: 'yellow' },
+        { name: '藍色', id: 'blue' },
+        { name: '橘色', id: 'orange' },
+        { name: '粉紅', id: 'pink' },
+        { name: '水藍', id: 'cyan' },
+        { name: '紫色', id: 'purple' },
+        { name: '黃綠', id: 'yellowgreen' },
+        { name: '綠色', id: 'green' }
+    ];
+
+    // 初始化頁面
+    document.addEventListener('DOMContentLoaded', () => {
+        const gridContainer = document.getElementById('grid-container');
+
+        colorItems.forEach((item, index) => {
+            // 建立 DOM 結構
+            const colItem = document.createElement('div');
+            colItem.className = 'color-item';
+            
+            const label = document.createElement('span');
+            label.className = 'color-label';
+            label.innerText = item.name;
+
+            const box = document.createElement('div');
+            box.className = 'color-box';
+            box.id = `box-${index}`;
+
+            // 這裡創建一個容器給 Pickr
+            const pickerContainer = document.createElement('div');
+            box.appendChild(pickerContainer);
+
+            colItem.appendChild(label);
+            colItem.appendChild(box);
+            gridContainer.appendChild(colItem);
+
+            // 初始化 Pickr
+            const pickr = Pickr.create({
+                el: pickerContainer,
+                theme: 'nano', // 'classic', 'monolith', or 'nano'
+                default: null,
+                swatches: [
+                    'rgba(244, 67, 54, 1)',
+                    'rgba(233, 30, 99, 0.95)',
+                    'rgba(156, 39, 176, 0.9)',
+                    'rgba(63, 81, 181, 0.85)',
+                    'rgba(33, 150, 243, 0.75)',
+                    'rgba(3, 169, 244, 0.7)',
+                    'rgba(0, 188, 212, 0.7)',
+                    'rgba(0, 150, 136, 0.75)',
+                    'rgba(76, 175, 80, 0.8)',
+                    'rgba(139, 195, 74, 0.85)',
+                    'rgba(205, 220, 57, 0.9)',
+                    'rgba(255, 235, 59, 0.95)',
+                    'rgba(255, 193, 7, 1)'
+                ],
+                components: {
+                    preview: true,
+                    opacity: true,
+                    hue: true,
+                    interaction: {
+                        hex: true,
+                        rgba: true,
+                        input: true,
+                        save: true
+                    }
+                },
+                i18n: {
+                    'btn:save': '選定'
+                }
+            });
+
+            // 監聽顏色選擇
+            pickr.on('save', (color, instance) => {
+                const selectedColor = color.toHEXA().toString();
+                box.style.backgroundColor = selectedColor;
+                box.classList.add('filled');
+                box.style.border = 'none'; // 移除虛線
+                instance.hide(); // 選好後關閉
+            });
+            
+            // 讓整個 box 點擊都能觸發 picker (利用 CSS 覆蓋)
+        });
+    });
+
+    // 頁面切換邏輯
+    function goToPage2() {
+        const nameInput = document.getElementById('username');
+        const name = nameInput.value.trim();
+
+        if (!name) {
+            alert('請先輸入你的名字喔！');
+            nameInput.focus();
+            return;
+        }
+
+        // 設定顯示名稱
+        document.getElementById('display-name').innerText = `${name} 的專屬配色`;
+
+        // 切換頁面動畫
+        document.getElementById('page-1').classList.remove('active');
+        document.getElementById('page-1').classList.add('hidden');
+        
+        setTimeout(() => {
+            document.getElementById('page-2').classList.remove('hidden');
+            document.getElementById('page-2').classList.add('active');
+        }, 300); // 等待淡出動畫
+    }
+
+    // 儲存圖片邏輯
+    function saveImage() {
+        const captureArea = document.getElementById('capture-area');
+        const header = document.querySelector('.grid-header');
+        const loading = document.getElementById('loading');
+
+        // 1. 顯示 Loading
+        loading.style.display = 'flex';
+
+        // 2. 暫時顯示標題以便截圖包含名字
+        header.style.display = 'block';
+
+        // 3. 執行截圖
+        // scale: 2 可以讓圖片在視網膜螢幕上更清晰
+        html2canvas(captureArea, { scale: 3, backgroundColor: '#ffffff' }).then(canvas => {
+            // 4. 建立下載連結
+            const link = document.createElement('a');
+            const name = document.getElementById('username').value || 'User';
+            link.download = `${name}_ColorPalette.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+
+            // 5. 復原狀態
+            header.style.display = 'none';
+            loading.style.display = 'none';
+        }).catch(err => {
+            console.error(err);
+            alert('圖片儲存失敗，請稍後再試');
+            loading.style.display = 'none';
+            header.style.display = 'none';
+        });
+    }
+</script>
+
+</body>
+</html>
